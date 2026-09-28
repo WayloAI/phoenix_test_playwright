@@ -44,6 +44,14 @@ defmodule PhoenixTest.Playwright.Port do
 
   defp parse(data, remaining, buffer, frames)
 
+  defp parse(data, 0, "", frames) when byte_size(data) < 4 do
+    {0, data, frames}
+  end
+
+  defp parse(data, 0, buffer, frames) when buffer != "" do
+    parse(buffer <> data, 0, "", frames)
+  end
+
   defp parse(<<head::unsigned-little-integer-size(32)>>, 0, "", frames) do
     {head, "", frames}
   end
