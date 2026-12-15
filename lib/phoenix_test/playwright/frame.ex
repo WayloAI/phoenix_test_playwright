@@ -70,8 +70,17 @@ defmodule PhoenixTest.Playwright.Frame do
 
     [guid: frame_id, method: :expect, params: params]
     |> post()
-    |> unwrap_response(& &1.result.matches)
+    |> expect_result(params.is_not)
   end
+
+  # Playwright 1.61+ answers a met expectation with no result and a missed one with an
+  # error that carries `errorDetails`; older drivers return `result.matches`. Like the
+  # JS client, report the raw match, so a caller compares it with `is_not` as before.
+  @doc false
+  def expect_result(%{result: %{matches: matches}}, _is_not), do: {:ok, matches}
+  def expect_result(%{error_details: _}, is_not), do: {:ok, is_not}
+  def expect_result(%{error: _} = error, _is_not), do: {:error, error}
+  def expect_result(_met, is_not), do: {:ok, not is_not}
 
   def wait_for_selector(frame_id, params) do
     [guid: frame_id, method: :wait_for_selector, params: params]
