@@ -101,6 +101,10 @@ defmodule PhoenixTest.Playwright.Connection do
       |> Enum.into(default)
       |> update_in(~w(params timeout)a, &(&1 || timeout || Config.global(:timeout)))
 
+    # Playwright 1.61+ reads a call's timeout from its metadata and drops it from params, so
+    # without this the driver waits with no deadline and the GenServer call below times out.
+    msg = update_in(msg, ~w(metadata timeout)a, &(&1 || msg.params.timeout))
+
     call_timeout = max(@min_genserver_timeout, round(msg.params.timeout * @timeout_grace_factor))
     GenServer.call(@name, {:post, msg}, call_timeout)
   end
