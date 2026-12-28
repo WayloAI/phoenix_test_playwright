@@ -7,6 +7,12 @@ if ! command -v gitleaks >/dev/null; then
   echo "pre-commit: gitleaks is not installed, so the staged changes were not checked for keys (brew install gitleaks)." >&2
   exit 0
 fi
-# gitleaks finds no files in a colored diff (color.diff = always).
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=false
-exec gitleaks git --pre-commit --staged --no-banner --log-level warn --redact --verbose
+# gitleaks finds no files in a colored diff (color.diff = always): one more setting, after any inherited ones.
+n="${GIT_CONFIG_COUNT:-0}"
+export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=color.diff" "GIT_CONFIG_VALUE_$n=false"
+rc=0
+out="$(gitleaks git --pre-commit --staged --no-banner --no-color --log-level warn --redact --verbose 2>&1)" || rc=$?
+# gitleaks logs a git error and exits 0 without a scan.
+case "$out" in *" ERR "*) rc=1 ;; esac
+[ "$rc" -eq 0 ] || echo "$out" >&2
+exit "$rc"
