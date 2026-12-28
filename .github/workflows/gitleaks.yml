@@ -1,0 +1,48 @@
+name: Secret scan
+
+# gitleaks over the whole history, on every pull request and every push to main (ACC-06).
+# A finding names the rule, file, line and commit; its value is redacted.
+# A real key: rotate it, it is on GitHub. A false positive, such as a test's fake key:
+# add <file>:<RuleID>:<line> to .gitleaksignore.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan the history
+        working-directory: ${{ runner.temp }}
+        run: |
+          rc=0
+          # first-parent: also scan what a merge commit changed itself (a conflict resolution).
+          # text: also scan a file that git takes for binary (one NUL byte is enough).
+          ./gitleaks git --no-banner --no-color --redact --report-format json --report-path report.json \
+            --log-opts="--full-history --diff-merges=first-parent --text HEAD" "$GITHUB_WORKSPACE" 2>scan.log || rc=$?
+          cat scan.log
+          # Only where it is: the text around a finding can hold a second key that is not redacted.
+          jq -r '.[] | "\(.RuleID) in \(.File):\(.StartLine), commit \(.Commit)"' report.json
+          # gitleaks exits 0 when git fails and it scanned nothing, or only a part.
+          if grep -q ' ERR ' scan.log || ! grep -qE '[1-9][0-9]* commits scanned' scan.log; then
+            echo "::error::the scan is not complete"
+            exit 1
+          fi
+          exit "$rc"
