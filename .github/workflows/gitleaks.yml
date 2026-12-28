@@ -34,8 +34,9 @@ jobs:
         run: |
           rc=0
           # first-parent: also scan what a merge commit changed itself (a conflict resolution).
+          # text: also scan a file that git takes for binary (one NUL byte is enough).
           ./gitleaks git --no-banner --no-color --redact --report-format json --report-path report.json \
-            --log-opts="--full-history --diff-merges=first-parent HEAD" "$GITHUB_WORKSPACE" 2>scan.log || rc=$?
+            --log-opts="--full-history --diff-merges=first-parent --text HEAD" "$GITHUB_WORKSPACE" 2>scan.log || rc=$?
           cat scan.log
           # Only where it is: the text around a finding can hold a second key that is not redacted.
           jq -r '.[] | "\(.RuleID) in \(.File):\(.StartLine), commit \(.Commit)"' report.json
