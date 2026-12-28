@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# gitleaks on the staged changes, so a key does not reach a commit (ACC-06).
+# CI scans the whole history as well (.github/workflows/gitleaks.yml).
+# Turn it on once per clone: brew install gitleaks && git config core.hooksPath .githooks
+# A false positive, such as a test's fake key: end its line with a `gitleaks:allow` comment.
+if ! command -v gitleaks >/dev/null; then
+  echo "pre-commit: gitleaks is not installed, so the staged changes were not checked for keys (brew install gitleaks)." >&2
+  exit 0
+fi
+exec gitleaks git --pre-commit --staged --no-banner --log-level warn --redact --verbose
