@@ -30,10 +30,18 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
       - name: Scan the history
-        shell: bash # with pipefail
+        working-directory: ${{ runner.temp }}
         run: |
-          # remerge: also scan what a merge commit changed itself (a conflict resolution).
-          "$RUNNER_TEMP/gitleaks" git --no-banner --no-color --redact --verbose \
-            --log-opts="--full-history --diff-merges=remerge HEAD" 2>&1 | tee "$RUNNER_TEMP/scan.log"
-          # gitleaks exits 0 when git fails and it scanned nothing.
-          grep -qE '[1-9][0-9]* commits scanned' "$RUNNER_TEMP/scan.log" || { echo "::error::gitleaks scanned no commits"; exit 1; }
+          rc=0
+          # first-parent: also scan what a merge commit changed itself (a conflict resolution).
+          ./gitleaks git --no-banner --no-color --redact --report-format json --report-path report.json \
+            --log-opts="--full-history --diff-merges=first-parent HEAD" "$GITHUB_WORKSPACE" 2>scan.log || rc=$?
+          cat scan.log
+          # Only where it is: the text around a finding can hold a second key that is not redacted.
+          jq -r '.[] | "\(.RuleID) in \(.File):\(.StartLine), commit \(.Commit)"' report.json
+          # gitleaks exits 0 when git fails and it scanned nothing, or only a part.
+          if grep -q ' ERR ' scan.log || ! grep -qE '[1-9][0-9]* commits scanned' scan.log; then
+            echo "::error::the scan is not complete"
+            exit 1
+          fi
+          exit "$rc"
